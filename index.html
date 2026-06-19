@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>杆面触球甜点分布系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1"></script>
+    <style>
+        :root {
+            --tm-bg: #11141a;
+            --tm-panel: #1a1f2c;
+            --tm-text: #ffffff;
+            --tm-accent: #ff5a00; /* TrackMan 经典橙 */
+            --tm-border: #2d3548;
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--tm-bg);
+            color: var(--tm-text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+            padding: 15px 20px;
+        }
+
+        /* 顶部控制头部区域 */
+        .top-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            flex-shrink: 0;
+        }
+
+        .top-header h1 {
+            color: var(--tm-accent);
+            font-weight: 700;
+            font-size: 22px;
+            margin: 0;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            flex: 1;
+            text-align: center;
+            padding-left: 200px; /* 保持绝对正中 */
+        }
+
+        /* 右侧球员和日期容器 */
+        .meta-container {
+            display: flex;
+            gap: 15px;
+            background: var(--tm-panel);
+            border: 1px solid var(--tm-border);
+            padding: 6px 12px;
+            border-radius: 6px;
+            flex-shrink: 0;
+        }
+
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #8a94a6;
+        }
+
+        .meta-item input, .meta-item select {
+            background: var(--tm-bg);
+            border: 1px solid var(--tm-border);
+            color: #fff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+            outline: none;
+            box-sizing: border-box;
+        }
+
+        .meta-item input:focus, .meta-item select:focus { border-color: var(--tm-accent); }
+        .meta-item input[type="date"] { cursor: pointer; color-scheme: dark; }
+        .meta-item select { cursor: pointer; }
+
+        /* 主容器 */
+        .container {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 15px;
+            min-height: 0;
+        }
+
+        .panel {
+            background: var(--tm-panel);
+            border: 1px solid var(--tm-border);
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        /* 拖拽上传区样式 */
+        .upload-zone {
+            background: rgba(255, 90, 0, 0.02);
+            border: 2px dashed var(--tm-border);
+            border-radius: 6px;
+            padding: 10px;
+            text-align: center;
+            font-size: 12px;
+            color: #8a94a6;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: var(--tm-accent);
+            background: rgba(255, 90, 0, 0.06);
+            color: #fff;
+        }
+
+        /* 左侧输入面板内部排版 */
+        .input-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--tm-border);
+            padding-bottom: 5px;
+            margin: 0 0 10px 0;
+            flex-shrink: 0;
+        }
+
+        .input-header h3 { 
+            margin: 0; 
+            color: var(--tm-accent); 
+            font-size: 15px;
+        }
+
+        .club-select {
+            background: var(--tm-bg);
+            border: 1px solid var(--tm-border);
+            color: #fff;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .table-scroll-wrapper {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            border: 1px solid var(--tm-border);
+            border-radius: 4px;
+            background: var(--tm-bg);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        th {
+            background: #1f2635;
+            color: #8a94a6;
+            font-weight: 600;
+            padding: 8px;
+            text-align: center;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            border-bottom: 1px solid var(--tm-border);
+        }
+
+        td {
+            padding: 5px 8px;
+            border-bottom: 1px solid #222a3a;
+            text-align: center;
+        }
+
+        td input {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: #fff;
+            text-align: center;
+            font-size: 13px;
+            padding: 2px 0;
+        }
+
+        td input:focus {
+            background: #2d3548;
+            outline: 1px solid var(--tm-accent);
+            border-radius: 2px;
+        }
+
+        .shot-num {
+            color: #566175;
+            font-weight: bold;
+            font-size: 11px;
+            width: 40px;
+        }
+
+        /* 下方统计数据块 */
+        .stats-panel {
+            border-top: 1px solid var(--tm-border);
+            padding-top: 12px;
+            flex-shrink: 0;
+        }
+
+        .stats-panel h4 {
+            margin: 0 0 10px 0;
+            color: #8a94a6;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .stat-box {
+            background: var(--tm-bg);
+            border: 1px solid var(--tm-border);
+            border-radius: 6px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-box span {
+            font-size: 11px;
+            color: #8a94a6;
+            margin-bottom: 4px;
+        }
+
+        .stat-box strong {
+            font-size: 16px;
+            color: #fff;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        /* 右侧图表容器 */
+        .chart-container {
+            position: relative;
+            min-height: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-header">
+        <div style="flex-shrink:0;">
+            <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='30' viewBox='0 0 120 30'><text x='0' y='22' fill='%23ff5a00' font-family='sans-serif' font-weight='900' font-size='20' letter-spacing='2'>GCQUAD</text></svg>" alt="Logo" style="display:block;">
+        </div>
+        <h1>杆面触球甜点分布系统</h1>
+        
+        <div class="meta-container">
+            <div class="meta-item">
+                <label>球员:</label>
+                <input type="text" id="playerName" value="Adonis Lee" style="width: 100px;">
+            </div>
+            <div class="meta-item">
+                <label>测试日期:</label>
+                <input type="date" id="testDate" value="2026-06-01">
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="panel">
+            <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+                <span>将 FSX/GCQuad 导出的击球 CSV 文件拖至此处，或 <strong>点击浏览</strong></span>
+                <input type="file" id="fileInput" style="display:none;" accept=".csv" onchange="handleFileSelect(this)">
+            </div>
+
+            <div class="input-header">
+                <h3>击面坐标数据表</h3>
+                <select id="clubSelect" class="club-select" onchange="loadClubDataAndStyle()"></select>
+            </div>
+
+            <div class="table-scroll-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th class="shot-num">编号</th>
+                            <th>水平坐标 Lateral (mm)</th>
+                            <th>垂直坐标 Vertical (mm)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="shotInputsTableBody">
+                        </tbody>
+                </table>
+            </div>
+
+            <div class="stats-panel">
+                <h4 id="statsTitle">数据统计 (Driver)</h4>
+                <div class="stats-grid">
+                    <div class="stat-box"><span>水平偏移均值 (Lateral)</span><strong id="avgLat">-</strong></div>
+                    <div class="stat-box"><span>垂直偏移均值 (Vertical)</span><strong id="avgVert">-</strong></div>
+                    <div class="stat-box"><span>甜点集中率 (Sweet Spot %)</span><strong id="sweetRate">-</strong></div>
+                    <div class="stat-box"><span>击球标准差 (分散度)</span><strong id="impactSpread">-</strong></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel chart-container">
+            <canvas id="impactChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // 默认内置的测试数据，完美匹配您导出的 Driver 数据结构
+        let database = {
+            "Driver": [
+                {"x": 1.4, "y": 7.3}, {"x": 0.8, "y": 1.1}, {"x": 0.3, "y": 8.4},
+                {"x": 2.5, "y": 1.5}, {"x": -2.4, "y": 4.1}, {"x": -4.2, "y": -2.1},
+                {"x": 1.1, "y": -1.5}, {"x": 5.2, "y": 6.8}, {"x": -3.1, "y": 3.4}
+            ]
+        };
+
+        let myChart = null;
+
+        window.onload = function() {
+            setupDropdownOptions("Driver");
+            setupDragAndDrop();
+            loadClubDataAndStyle();
+        };
+
+        function setupDropdownOptions(defaultSelect = "Driver") {
+            const select = document.getElementById('clubSelect');
+            select.innerHTML = '';
+            Object.keys(database).forEach(club => {
+                const opt = document.createElement('option');
+                opt.value = club;
+                opt.innerText = club;
+                if (club === defaultSelect) opt.selected = true;
+                select.appendChild(opt);
+            });
+        }
+
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            ['dragenter', 'dragover'].forEach(name => {
+                dropZone.addEventListener(name, (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+            });
+            ['dragleave', 'drop'].forEach(name => {
+                dropZone.addEventListener(name, (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); });
+            });
+            dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer.files;
+                if (files.length > 0) processCSVFile(files[0]);
+            });
+        }
+
+        function handleFileSelect(input) {
+            if (input.files.length > 0) processCSVFile(input.files[0]);
+        }
+
+        function processCSVFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split(/\r?\n/);
+                let playerFound = "", dateFound = "", headerIndex = -1;
+
+                for (let i = 0; i < lines.length; i++) {
+                    if (lines[i].includes("Player's Name:")) {
+                        playerFound = lines[i].split(',')[1]?.trim();
+                    }
+                    if (lines[i].includes("Club ID") && lines[i].includes("Lateral Face Impact")) {
+                        headerIndex = i;
+                        break;
+                    }
+                }
+
+                if (headerIndex === -1) {
+                    alert("无法解析该 CSV 文件，请确保包含 Lateral Face Impact 与 Vertical Face Impact 触球数据！");
+                    return;
+                }
+
+                const headers = lines[headerIndex].split(',');
+                const clubIdx = headers.findIndex(h => h.trim().includes("Club ID"));
+                const latIdx = headers.findIndex(h => h.trim().includes("Lateral Face Impact"));
+                const vertIdx = headers.findIndex(h => h.trim().includes("Vertical Face Impact"));
+                const dateIdx = headers.findIndex(h => h.trim() === "Date");
+
+                database = {}; 
+                
+                for (let i = headerIndex + 1; i < lines.length; i++) {
+                    const row = lines[i].split(',');
+                    if (row.length <= Math.max(clubIdx, latIdx, vertIdx)) continue;
+                    
+                    const clubName = row[clubIdx]?.trim();
+                    const lat = parseFloat(row[latIdx]);
+                    const vert = parseFloat(row[vertIdx]);
+
+                    if (dateFound === "" && dateIdx !== -1 && row[dateIdx]) {
+                        try { dateFound = new Date(row[dateIdx].trim()).toISOString().split('T')[0]; } catch(e){}
+                    }
+
+                    if (clubName && !isNaN(lat) && !isNaN(vert)) {
+                        if (!database[clubName]) database[clubName] = [];
+                        // 统一存储：x对应水平位置，y对应垂直位置
+                        database[clubName].push({ x: lat, y: vert });
+                    }
+                }
+
+                if (playerFound) document.getElementById('playerName').value = playerFound;
+                if (dateFound) document.getElementById('testDate').value = dateFound;
+
+                const firstClub = Object.keys(database)[0] || "Driver";
+                setupDropdownOptions(firstClub);
+                loadClubDataAndStyle();
+            };
+            reader.readAsText(file, 'utf-8');
+        }
+
+        function loadClubDataAndStyle() {
+            const selectedClub = document.getElementById('clubSelect').value;
+            if (!selectedClub || !database[selectedClub]) return;
+
+            const points = database[selectedClub];
+            const tbody = document.getElementById('shotInputsTableBody');
+            tbody.innerHTML = '';
+            
+            points.forEach((p, idx) => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="shot-num">${idx + 1}</td>
+                    <td><input type="number" step="0.1" class="lat-input" value="${p.x.toFixed(1)}" oninput="updateChartFromInputs()"></td>
+                    <td><input type="number" step="0.1" class="vert-input" value="${p.y.toFixed(1)}" oninput="updateChartFromInputs()"></td>
+                `;
+                tbody.appendChild(row);
+            });
+
+            document.getElementById('statsTitle').innerText = `数据统计 (${selectedClub})`;
+            calculateAndDrawChart(points, selectedClub);
+        }
+
+        function updateChartFromInputs() {
+            const selectedClub = document.getElementById('clubSelect').value;
+            const tbody = document.getElementById('shotInputsTableBody');
+            const rows = tbody.querySelectorAll('tr');
+            const updatedPoints = [];
+
+            rows.forEach(row => {
+                const latVal = parseFloat(row.querySelector('.lat-input').value);
+                const vertVal = parseFloat(row.querySelector('.vert-input').value);
+                
+                if (!isNaN(latVal) && !isNaN(vertVal)) {
+                    updatedPoints.push({ x: latVal, y: vertVal });
+                }
+            });
+
+            if (updatedPoints.length > 0 && selectedClub) {
+                database[selectedClub] = updatedPoints;
+                calculateAndDrawChart(updatedPoints, selectedClub);
+            }
+        }
+
+        function calculateAndDrawChart(points, clubName) {
+            const n = points.length;
+            if (n === 0) return;
+
+            let totalLat = 0, totalVert = 0;
+            let sweetCount = 0;
+
+            points.forEach(p => { 
+                totalLat += p.x; 
+                totalVert += p.y; 
+                // 定义标准甜点核心区域：距离中心(0,0)在 10mm 范围内的小球视为完美击中
+                const distance = Math.sqrt(p.x * p.x + p.y * p.y);
+                if (distance <= 10) sweetCount++;
+            });
+
+            const avgLat = totalLat / n;
+            const avgVert = totalVert / n;
+            const sweetRate = (sweetCount / n) * 100;
+
+            // 计算综合分散度 (标准差)
+            let sumSqDist = 0;
+            points.forEach(p => {
+                sumSqDist += Math.pow(p.x - avgLat, 2) + Math.pow(p.y - avgVert, 2);
+            });
+            const spread = Math.sqrt(sumSqDist / Math.max(1, n - 1));
+
+            // 更新DOM统计面板
+            document.getElementById('avgLat').innerText = (avgLat >= 0 ? "偏根部 " : "偏趾部 ") + Math.abs(avgLat).toFixed(1) + " mm";
+            document.getElementById('avgVert').innerText = (avgVert >= 0 ? "偏上方 " : "偏下方 ") + Math.abs(avgVert).toFixed(1) + " mm";
+            document.getElementById('sweetRate').innerText = sweetRate.toFixed(0) + " %";
+            document.getElementById('impactSpread').innerText = spread.toFixed(1) + " mm";
+
+            // 动态计算极限坐标，确保图表对称
+            const maxAbsX = Math.max(...points.map(p => Math.abs(p.x)), 20);
+            const maxAbsY = Math.max(...points.map(p => Math.abs(p.y)), 20);
+            const limits = Math.ceil(Math.max(maxAbsX, maxAbsY, 30) / 5) * 5;
+
+            if (myChart) myChart.destroy();
+
+            const ctx = document.getElementById('impactChart').getContext('2d');
+            myChart = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: `${clubName} 触球点 (Impacts)`,
+                            data: points,
+                            backgroundColor: '#ff5a00',
+                            borderColor: '#ffffff',
+                            borderWidth: 1.5,
+                            pointRadius: 7,
+                            zIndex: 10
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { labels: { color: '#fff', font: { size: 13 } } },
+                        annotation: {
+                            annotations: {
+                                // 坐标原点十字线 (杆面绝对物理几何中心)
+                                centerCrossX: { type: 'line', xMin: 0, xMax: 0, borderColor: 'rgba(255,255,255,0.25)', borderWidth: 1 },
+                                centerCrossY: { type: 'line', yMin: 0, yMax: 0, borderColor: 'rgba(255,255,255,0.25)', borderWidth: 1 },
+                                
+                                // 完美的核心甜点圈 (Sweet Spot Inner Zone: 半径 10mm)
+                                sweetSpotInner: {
+                                    type: 'ellipse',
+                                    xMin: -10, xMax: 10,
+                                    yMin: -10, yMax: 10,
+                                    backgroundColor: 'rgba(0, 255, 123, 0.04)',
+                                    borderColor: '#00ff7b',
+                                    borderWidth: 1.5,
+                                    borderDash: [2, 2]
+                                },
+                                // 甜点次核心扩展圈 (Sweet Spot Outer Zone: 半径 20mm)
+                                sweetSpotOuter: {
+                                    type: 'ellipse',
+                                    xMin: -20, xMax: 20,
+                                    yMin: -20, yMax: 20,
+                                    backgroundColor: 'transparent',
+                                    borderColor: 'rgba(255, 255, 255, 0.1)',
+                                    borderWidth: 1
+                                },
+                                // 选手当前的动态平均击球质心位置
+                                playerAvgPoint: {
+                                    type: 'point',
+                                    xValue: avgLat, yValue: avgVert,
+                                    backgroundColor: '#00bfff',
+                                    radius: 5,
+                                    borderColor: '#ffffff',
+                                    borderWidth: 1
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: '← 偏趾部 Toe   |   杆面水平位置 (mm)   |   偏根部 Heel →', color: '#8a94a6' },
+                            min: -limits, max: limits,
+                            grid: { color: '#2d3548' },
+                            ticks: { color: '#8a94a6' }
+                        },
+                        y: {
+                            title: { display: true, text: '← 偏下方 Bottom   |   杆面垂直位置 (mm)   |   偏上方 Top →', color: '#8a94a6' },
+                            min: -limits, max: limits,
+                            grid: { color: '#2d3548' },
+                            ticks: { color: '#8a94a6' }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
